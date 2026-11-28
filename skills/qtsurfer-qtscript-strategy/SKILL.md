@@ -3,7 +3,7 @@ name: qtsurfer-qtscript-strategy
 description: Write, review, and debug QTSurfer strategies in QTScript (.qtscript) — a compact strategy language, currently in beta, whose braced bodies are plain Java. Use when writing a strategy as sections (strategy, param, init, instruments, uses, setup:, windows, onCommand) instead of a Java class, or when reading QTScript compile and run-time errors, on the platform or in the QTSurfer Laboratory, which runs QTScript in the browser. For the full Java strategy API — the indicator catalogue, listeners, state and signals used inside every body — see the qtsurfer-java-strategy skill.
 license: Apache-2.0
 metadata:
-  version: 1.6.1
+  version: 1.7.0
 ---
 
 # QTSurfer QTScript Strategy
@@ -849,6 +849,9 @@ Two more things to know:
 ## More
 
 - [references/examples.md](references/examples.md) — worked strategies, one per data source.
+- [references/patterns.md](references/patterns.md) — patterns that recur in strategies that have run for real, as complete
+  files: a noise filtering chain, EMA distance analysis, trailing exits, a conditional stop-loss, re-entry protection, state
+  shared between windows and a volatility gate.
 - [references/indicators.md](references/indicators.md) — the indicators QTScript can call, the pro ones included, by group.
 - [references/laboratory.md](references/laboratory.md) — QTScript in the Laboratory, in the browser: the subset
   of Java a body has there, and what of this file does not apply.
