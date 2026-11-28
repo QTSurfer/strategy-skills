@@ -9,6 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added ✨
 
+- **`qtsurfer-qtscript-strategy` 1.7.0: `references/patterns.md`, the pattern catalogue of the Java skill as complete QTScript files.**
+  Nine files for seven patterns: the noise filtering chain, EMA distance analysis, the three trailing exits (midpoint, peak and EMA
+  gain reset), a conditional stop-loss, re-entry protection with the `fail` state, state shared between windows, and a volatility
+  gate. Each one is a whole `.qtscript` file that registers, validates and runs; where the Java version needs a function (`clamp`
+  with a predicate, `conditional`), the QTScript one writes that stage in the body and keeps the average in the `store`. The file
+  ends with the two Java patterns that have no QTScript version (cross-instrument and OPS-based activity) and why. Linked from
+  "More" in the skill and from `AGENTS.md`.
+
 - **`qtsurfer-qtscript-strategy` 1.6.1 and `qtsurfer-java-strategy` 1.7.1: a backtest stops where the strategy detaches, and a detach closes nothing.**
   A strategy that asks to leave its source (`detach();` in QTScript; `detach(instrument)`, `detach(context)` or a listener's `detach()` in Java) was
   ignored in a backtest; now a backtest, or a sweep run, stops reading there and ends `Completed` with the results of what it read, and `onDetach` is
