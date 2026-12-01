@@ -605,6 +605,7 @@ fails to compile with a missing-method error, not a runtime one:
 |--------|-------------|
 | `emitBuy(instrument, price)` / `emitSell(instrument, price)` | Anywhere in the strategy class itself — `update()`, `onChange()` before it delegates, helper methods |
 | `emitBuy(price)` / `emitSell(price)` | Only inside a window listener (`AbstractWindowListener.onChange`, see below) — the instrument is implicit there |
+| `emitBuy(price, sizePercent)` / `emitSell(price, sizePercent)` | The same, with the size of the entry, or of the part of the position the sell closes (see [Sizing](#sizing)) |
 | `emitSignal(signal)` | Custom signal (`BuySignal`, `SellSignal`, `InfoStrategySignal`), either context |
 
 ### Data / analytics signals — `InfoStrategySignal`
@@ -656,9 +657,27 @@ Subscribers read the fields with `signal.get("key")` / `signal.has("key")` and
 
 ## Sizing
 
-A strategy says when and which way, not how much. `emitBuy(price)` and `emitSell(price)` carry a price and nothing
-else, and no call puts a quantity or a notional on a signal. The size of each entry is a setting of the run,
-`percentAmountToLock`: the percentage of the account's free balance that an entry locks, above 0 and up to 100.
+A strategy says when and which way, and may say how much of the account an entry takes. `emitBuy(price)` and
+`emitSell(price)` carry a price and nothing else, and then the size of each entry is a setting of the run,
+`percentAmountToLock`: the share of the account's funds that an entry locks, in percent, above 0 and up to 100, and
+never more than the balance that is free. Entries opened on one account lock the same share each: with `10` on an
+account of 100, two open entries lock 10 each.
+
+Inside a window listener, `emitBuy(price, sizePercent)` is the same call with a size of its own for that entry, in
+percent of the account's funds, above 0 and up to 100 (a value outside that range throws an `IllegalArgumentException`).
+It wins over `percentAmountToLock` for that entry, and it never locks more than the balance that is free:
+
+```java
+emitBuy(price, 5);   // this entry takes 5% of the account's funds
+```
+
+At strategy-class level there is no size form: create the signal with `createBuySignal(instrument, price)`, call
+`setSizePercent(percent)` on it and emit it with `emitSignal`.
+
+`emitSell(price, sizePercent)` says how much of the open position that sell closes, in percent (it is `setSellPercent`).
+It matters only in multiple-long execution (`ExecutionMode.LONG_MULTI`), where entries stack: each sell closes that
+share of what is still open, so two sells of 50 close a half and then a half of the rest, three quarters in all. In
+the default long execution a sell closes the position whatever size it carries.
 
 Where it is given depends on the run: `baseConfig` for a backtest or a sweep, the `paper` block for a paper live
 run. Left out, a backtest puts the whole free balance into each entry (all-in) and a live run's paper account locks
