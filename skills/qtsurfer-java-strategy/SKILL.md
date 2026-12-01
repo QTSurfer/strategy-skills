@@ -532,26 +532,91 @@ a detach, one of `REASON_OWNER`, `REASON_REFUSED`, `REASON_POOL_GONE`, `REASON_C
 `REASON_REFUSED`.
 
 The `data` is what the provider of a signal channel put in the notice that attached the source: text values, as they
-were sent. A strategy that decides with its own threshold on a score the provider sends:
+were sent. A strategy that reads a score the provider sends, enters only the sources that pass its threshold, sizes the entry
+by the score, and leaves on a target or a stop:
 
 ```java
+import com.wualabs.qtsurfer.engine.core.Kline;
+import com.wualabs.qtsurfer.engine.core.KlineInterval;
+import com.wualabs.qtsurfer.engine.core.instrument.Instrument;
+import com.wualabs.qtsurfer.engine.strategy.AbstractKlineStrategy;
+import com.wualabs.qtsurfer.engine.strategy.StrategyContext;
+import com.wualabs.qtsurfer.engine.strategy.event.signal.BuySignal;
+import com.wualabs.qtsurfer.engine.strategy.event.signal.SellSignal;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
 public class ScoreGate extends AbstractKlineStrategy {
 
-    private final double minScore = 60;                 // lowest signal.score worth watching
-    private final Set<String> watching = new HashSet<>();
+    private final double minScore = 60;            // lowest signal.score worth entering
+    private final double minSizePct = 2;           // entry size at the lowest score that enters, percent of the funds
+    private final double maxSizePct = 10;          // entry size at a score of 100, percent of the funds
+    private final double takeProfitPct = 5;        // gain over the entry that sells and detaches
+    private final double stopLossPct = 3;          // loss under the entry that sells and detaches
+
+    private final Map<String, Integer> scores = new HashMap<>();   // by instrument symbol
+    private final Map<String, Double> entries = new HashMap<>();   // the price of each open entry
+    private final Set<String> done = new HashSet<>();
 
     @Override
+    public KlineInterval getInterval() {
+        return KlineInterval.s1;                   // the candles the strategy reads
+    }
+
+    // The notice's data reaches the strategy here. A notice without a readable score keeps -1, which never enters.
+    @Override
     public void onAttach(StrategyContext context) {
-        String raw = context.getData("signal.score");
-        if (raw.isEmpty() || context.getInstrumentCount() == 0) {
-            return;                                     // this attachment carries no score
+        if (context.getInstrumentCount() == 0) {
+            return;
         }
+        int score = -1;
         try {
-            if (Double.parseDouble(raw) >= minScore) {
-                watching.add(context.getInstrument(0));
-            }
+            score = (int) Double.parseDouble(context.getData("signal.score"));
         } catch (NumberFormatException notANumber) {
-            // the provider sent text there: not a score
+            // the provider sent text (or nothing) there: not a score
+        }
+        scores.put(context.getInstrument(0), score);
+    }
+
+    @Override
+    public void onDetach(StrategyContext context) {
+        if (context.getInstrumentCount() > 0) {
+            scores.remove(context.getInstrument(0));
+        }
+    }
+
+    // Enters once, with a size that follows the score, and leaves on a target or a stop.
+    @Override
+    public void update(Kline kline) {
+        super.update(kline);
+        Instrument instrument = kline.getInstrument();
+        String symbol = instrument.symbol();
+        if (done.contains(symbol)) {
+            return;
+        }
+        double price = kline.getClose().doubleValue();
+        Double entry = entries.get(symbol);
+
+        if (entry == null) {
+            int score = scores.getOrDefault(symbol, -1);
+            if (score < minScore) {
+                return;
+            }
+            double share = (Math.min(score, 100) - minScore) / Math.max(1.0, 100.0 - minScore);
+            emitSignal(new BuySignal(this, instrument, price)
+                    .setSizePercent(minSizePct + (maxSizePct - minSizePct) * share));
+            entries.put(symbol, price);
+            return;
+        }
+
+        double gainPct = (price / entry - 1.0) * 100.0;
+        if (gainPct >= takeProfitPct || gainPct <= -stopLossPct) {
+            emitSignal(new SellSignal(this, instrument, price));   // close what the strategy holds first
+            entries.remove(symbol);
+            done.add(symbol);
+            detach(instrument);                                    // then leave the source
         }
     }
 }

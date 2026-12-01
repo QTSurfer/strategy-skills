@@ -21,7 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   The `data` of a signal-channel notice reaches the strategy: `onAttach` (and `onDetach`) read it with `$context.getData(key)`, `hasData(key)`,
   `getDataCount()` and `getDataKey(i)` in QTScript, and the same four on the `StrategyContext` in Java. The values are the provider's text, as
   sent; an attachment that does not come from a notice, and a backtest, have none. Both skills carry the same example, a strategy that
-  decides with its own threshold on a score the provider sends.
+  reads a score the provider sends, enters only the sources that pass its threshold, sizes the entry by the score and leaves on a target or
+  a stop; it was compiled and run against the engine the platform runs, in QTScript with both compilers and in Java.
 
 - **`qtsurfer-qtscript-strategy` 1.7.0: `references/patterns.md`, the pattern catalogue of the Java skill as complete QTScript files.**
   Nine files for seven patterns: the noise filtering chain, EMA distance analysis, the three trailing exits (midpoint, peak and EMA

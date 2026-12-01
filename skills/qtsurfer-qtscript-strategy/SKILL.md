@@ -209,22 +209,57 @@ Inside either body `$context` is the attachment, with these accessors and nothin
 | `$context.getDataCount()`, `$context.getDataKey(i)` | how many entries the notice carried, and the `i`th key, in alphabetical order |
 
 The `data` is what the provider of a signal channel put in the notice that attached the source: text values, as they
-were sent. A strategy that decides with its own threshold on a score the provider sends:
+were sent. A strategy that reads a score the provider sends, enters only the sources that pass its threshold, sizes the entry
+by the score, and leaves on a target or a stop:
 
 ```qtscript
 strategy "Score gate" kline
 
-param minScore = 60 "Lowest signal.score worth watching"
+param minScore      = 60  "Lowest signal.score worth entering"
+param minSizePct    = 2   "Entry size at the lowest score that enters, percent of the funds"
+param maxSizePct    = 10  "Entry size at a score of 100, percent of the funds"
+param takeProfitPct = 5   "Gain over the entry that sells and detaches (percent)"
+param stopLossPct   = 3   "Loss under the entry that sells and detaches (percent)"
 
+// The notice's data reaches the strategy here. The score is kept per instrument in the global store
+// as an integer; a notice without a readable score keeps -1, which never enters.
 onAttach {
-  String raw = $context.getData("signal.score");
-  if (raw.isEmpty()) return;                       // this attachment carries no score
+  if ($context.getInstrumentCount() == 0) return;
+  int score = -1;
   try {
-    if (Double.parseDouble(raw) >= minScore && $context.getInstrumentCount() > 0) {
-      getStateStore($context.getInstrument(0)).set("watching");
-    }
+    score = (int) Double.parseDouble($context.getData("signal.score"));
   } catch (NumberFormatException notANumber) {
-    // the provider sent text there: not a score
+    // the provider sent text (or nothing) there: not a score
+  }
+  $globalStore.setState("score:" + $context.getInstrument(0), score);
+}
+
+onDetach {
+  if ($context.getInstrumentCount() > 0) {
+    $globalStore.clear("score:" + $context.getInstrument(0));
+  }
+}
+
+// One-second window on the price: enters once, with a size that follows the score, and leaves on a target or a stop.
+Main s1 {
+  if (store.is("done")) return;
+  int score = (Integer) $globalStore.getState("score:" + instrument.symbol(), -1);
+
+  if (!store.is("long")) {
+    if (score < minScore) return;
+    double share = (Math.min(score, 100) - minScore) / Math.max(1.0, 100.0 - minScore);
+    emitBuy(price, minSizePct + (maxSizePct - minSizePct) * share);
+    store.set("long");
+    store.setState("entry", price);
+    return;
+  }
+
+  double gainPct = (price / (Double) store.getState("entry", 0.0) - 1.0) * 100.0;
+  if (gainPct >= takeProfitPct || gainPct <= -stopLossPct) {
+    emitSell(price);
+    store.unset("long");
+    store.set("done");
+    detach();
   }
 }
 ```
