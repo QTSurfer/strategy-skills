@@ -9,6 +9,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added ✨
 
+- **`qtsurfer-qtscript-strategy` 1.8.0 and `qtsurfer-java-strategy` 1.8.0: a strategy can say how much of the account an entry takes, and the size of an entry is a share of the funds.**
+  `emitBuy(price, sizePercent)` (QTScript, and Java inside a window listener) gives an entry a size of its own, in percent of the account's
+  funds, above 0 and up to 100, which wins over the run's `percentAmountToLock` and never locks more than the free balance; a value
+  outside the range is an error in the strategy. `emitSell(price, sizePercent)` says how much of the open position the sell closes and
+  matters only in multiple-long execution (`LONG_MULTI`). At strategy-class level, in Java, the size is set with `setSizePercent(percent)` on
+  the signal. The Sizing sections said an entry locks a percentage of the free balance; it locks that share of the funds, so with `10` on an
+  account of 100 two open entries lock 10 each.
+
+- **`qtsurfer-qtscript-strategy` 1.8.0 and `qtsurfer-java-strategy` 1.8.0: the strategy of a run reads the `data` of the notice that attached its source.**
+  The `data` of a signal-channel notice reaches the strategy: `onAttach` (and `onDetach`) read it with `$context.getData(key)`, `hasData(key)`,
+  `getDataCount()` and `getDataKey(i)` in QTScript, and the same four on the `StrategyContext` in Java. The values are the provider's text, as
+  sent; an attachment that does not come from a notice, and a backtest, have none. Both skills carry the same example, a strategy that
+  reads a score the provider sends, enters only the sources that pass its threshold, sizes the entry by the score and leaves on a target or
+  a stop; it was compiled and run against the engine the platform runs, in QTScript with both compilers and in Java.
+
 - **`qtsurfer-qtscript-strategy` 1.7.0: `references/patterns.md`, the pattern catalogue of the Java skill as complete QTScript files.**
   Nine files for seven patterns: the noise filtering chain, EMA distance analysis, the three trailing exits (midpoint, peak and EMA
   gain reset), a conditional stop-loss, re-entry protection with the `fail` state, state shared between windows, and a volatility

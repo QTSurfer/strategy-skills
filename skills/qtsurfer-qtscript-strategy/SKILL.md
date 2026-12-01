@@ -3,7 +3,7 @@ name: qtsurfer-qtscript-strategy
 description: Write, review, and debug QTSurfer strategies in QTScript (.qtscript) — a compact strategy language, currently in beta, whose braced bodies are plain Java. Use when writing a strategy as sections (strategy, param, init, instruments, uses, setup:, windows, onCommand) instead of a Java class, or when reading QTScript compile and run-time errors, on the platform or in the QTSurfer Laboratory, which runs QTScript in the browser. For the full Java strategy API — the indicator catalogue, listeners, state and signals used inside every body — see the qtsurfer-java-strategy skill.
 license: Apache-2.0
 metadata:
-  version: 1.7.0
+  version: 1.8.0
 ---
 
 # QTSurfer QTScript Strategy
@@ -204,6 +204,65 @@ Inside either body `$context` is the attachment, with these accessors and nothin
 | `$context.hasInstrument("BTC/USDT")` | whether it reads that instrument |
 | `$context.isWarmingUp()` | whether the attachment has a warm-up to replay (`warmFrom` above `0`) |
 | `$context.getReason()` | never `null`: `""` in `onAttach`; in `onDetach` one of `"OWNER"`, `"REFUSED"`, `"POOL_GONE"`, `"CAPACITY"`, `"FUNDS"` or `"STRATEGY"`. A source dropped for lack of data, and a `dex` pool of a pair the run already reads, arrive as `"REFUSED"` |
+| `$context.getData("signal.score")` | the value the notice that made this attachment carried under that key, a `String`; `""` when it carried none, and for an attachment that does not come from a notice |
+| `$context.hasData("signal.score")` | whether the notice carried that key |
+| `$context.getDataCount()`, `$context.getDataKey(i)` | how many entries the notice carried, and the `i`th key, in alphabetical order |
+
+The `data` is what the provider of a signal channel put in the notice that attached the source: text values, as they
+were sent. A strategy that reads a score the provider sends, enters only the sources that pass its threshold, sizes the entry
+by the score, and leaves on a target or a stop:
+
+```qtscript
+strategy "Score gate" kline
+
+param minScore      = 60  "Lowest signal.score worth entering"
+param minSizePct    = 2   "Entry size at the lowest score that enters, percent of the funds"
+param maxSizePct    = 10  "Entry size at a score of 100, percent of the funds"
+param takeProfitPct = 5   "Gain over the entry that sells and detaches (percent)"
+param stopLossPct   = 3   "Loss under the entry that sells and detaches (percent)"
+
+// The notice's data reaches the strategy here. The score is kept per instrument in the global store
+// as an integer; a notice without a readable score keeps -1, which never enters.
+onAttach {
+  if ($context.getInstrumentCount() == 0) return;
+  int score = -1;
+  try {
+    score = (int) Double.parseDouble($context.getData("signal.score"));
+  } catch (NumberFormatException notANumber) {
+    // the provider sent text (or nothing) there: not a score
+  }
+  $globalStore.setState("score:" + $context.getInstrument(0), score);
+}
+
+onDetach {
+  if ($context.getInstrumentCount() > 0) {
+    $globalStore.clear("score:" + $context.getInstrument(0));
+  }
+}
+
+// One-second window on the price: enters once, with a size that follows the score, and leaves on a target or a stop.
+Main s1 {
+  if (store.is("done")) return;
+  int score = (Integer) $globalStore.getState("score:" + instrument.symbol(), -1);
+
+  if (!store.is("long")) {
+    if (score < minScore) return;
+    double share = (Math.min(score, 100) - minScore) / Math.max(1.0, 100.0 - minScore);
+    emitBuy(price, minSizePct + (maxSizePct - minSizePct) * share);
+    store.set("long");
+    store.setState("entry", price);
+    return;
+  }
+
+  double gainPct = (price / (Double) store.getState("entry", 0.0) - 1.0) * 100.0;
+  if (gainPct >= takeProfitPct || gainPct <= -stopLossPct) {
+    emitSell(price);
+    store.unset("long");
+    store.set("done");
+    detach();
+  }
+}
+```
 
 For a `dex` source the attachment reads one instrument, the pair the pool's candles carry (`Rocco/WETH`), and `onAttach` runs
 when the pool delivers its first candle, just before it (the live execution guide, "The instrument of a pool"). Attached with
@@ -691,6 +750,7 @@ Your Java, plus what is already in scope:
 | `value("name")` | any other indicator's current value |
 | `isValue("name")` | whether an indicator has a value that is not 0, `false` until it has one (see "A condition: `isValue`") |
 | `emitBuy(price)`, `emitSell(price)`, `emitInfo(key, values…)`, `emitSignal(signal)` | signal emission |
+| `emitBuy(price, sizePercent)`, `emitSell(price, sizePercent)` | the same, with a size (see "Sizing") |
 | `indicators`, `instrument`, `strategy` | the listener's own fields |
 | `getPrevInstant()`, `getCurrInstant()`, `getEngineVersion()` | the closing window's boundaries, the running engine |
 
@@ -787,10 +847,24 @@ empties it. A key holds one of four kinds of state; use one kind per key.
 
 ## Sizing
 
-A strategy says when and which way, not how much. `emitBuy(price)` and `emitSell(price)` carry a price and
-nothing else, and no call puts a quantity or a notional on a signal. The size of each entry is a setting of
-the run, `percentAmountToLock`: the percentage of the account's free balance that an entry locks, above 0 and
-up to 100.
+A strategy says when and which way, and may say how much of the account an entry takes. `emitBuy(price)` and
+`emitSell(price)` carry a price and nothing else, and then the size of each entry is a setting of the run,
+`percentAmountToLock`: the share of the account's funds that an entry locks, in percent, above 0 and up to 100, and
+never more than the balance that is free. Entries opened on one account lock the same share each: with `10` on an
+account of 100, two open entries lock 10 each.
+
+`emitBuy(price, sizePercent)` is the same call with a size of its own for that entry, in percent of the account's
+funds, above 0 and up to 100 (a value outside that range is an error in the strategy). It wins over
+`percentAmountToLock` for that entry, and it never locks more than the balance that is free:
+
+```qtscript
+emitBuy(price, 5);   // this entry takes 5% of the account's funds
+```
+
+`emitSell(price, sizePercent)` says how much of the open position that sell closes, in percent. It matters only in
+multiple-long execution (`setExecutionMode(ExecutionMode.LONG_MULTI)`), where entries stack: each sell closes that
+share of what is still open, so two sells of 50 close a half and then a half of the rest, three quarters in all. In
+the default long execution a sell closes the position whatever size it carries.
 
 Where it is given depends on the run: `baseConfig` for a backtest or a sweep, the `paper` block for a paper
 live run. Left out, a backtest puts the whole free balance into each entry (all-in) and a live run's paper

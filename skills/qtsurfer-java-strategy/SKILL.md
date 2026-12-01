@@ -3,7 +3,7 @@ name: qtsurfer-java-strategy
 description: Write, review, and debug QTSurfer Java trading strategies — classes extending a strategy base class (AbstractTickerStrategy, AbstractKlineStrategy, or AbstractFundingRateStrategy). Use when configuring indicators, window listeners, or per-instrument state, or submitting a strategy to backtest via the MCP server.
 license: Apache-2.0
 metadata:
-  version: 1.7.1
+  version: 1.8.0
 ---
 
 # QTSurfer Java Strategy
@@ -524,10 +524,103 @@ public class Watcher extends AbstractKlineStrategy {
 without segments); `getVenueType()` (the enum `VenueType`: `CEX`, `DEX`) and `getType()` (the enum `MarketDataSource`:
 `Ticker`, `KLine`, `FundingRate`), with `getVenueTypeName()` (`"cex"` or `"dex"`) and `getTypeName()` (`"ticker"`,
 `"kline"` or `"funding"`) as the same values in text; `getInstrumentCount()`, `getInstrument(int)` (the symbol),
-`hasInstrument(String)` and `instrumentList()`; `isWarmingUp()`; and `getReason()`, never `null`: `""` on an attach and, on
+`hasInstrument(String)` and `instrumentList()`; `isWarmingUp()`; `getData(String)` (the text the notice that made the
+attachment carried under that key, `""` when it carried none), `hasData(String)`, `getDataCount()` and `getDataKey(int)` (the
+keys, in alphabetical order), all empty for an attachment that does not come from a notice and in a backtest; and `getReason()`, never `null`: `""` on an attach and, on
 a detach, one of `REASON_OWNER`, `REASON_REFUSED`, `REASON_POOL_GONE`, `REASON_CAPACITY`, `REASON_FUNDS` or `REASON_STRATEGY` (as text:
 `"OWNER"`, ...). A source dropped for lack of data, and a `dex` pool of a pair the run already reads, arrive as
 `REASON_REFUSED`.
+
+The `data` is what the provider of a signal channel put in the notice that attached the source: text values, as they
+were sent. A strategy that reads a score the provider sends, enters only the sources that pass its threshold, sizes the entry
+by the score, and leaves on a target or a stop:
+
+```java
+import com.wualabs.qtsurfer.engine.core.Kline;
+import com.wualabs.qtsurfer.engine.core.KlineInterval;
+import com.wualabs.qtsurfer.engine.core.instrument.Instrument;
+import com.wualabs.qtsurfer.engine.strategy.AbstractKlineStrategy;
+import com.wualabs.qtsurfer.engine.strategy.StrategyContext;
+import com.wualabs.qtsurfer.engine.strategy.event.signal.BuySignal;
+import com.wualabs.qtsurfer.engine.strategy.event.signal.SellSignal;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+public class ScoreGate extends AbstractKlineStrategy {
+
+    private final double minScore = 60;            // lowest signal.score worth entering
+    private final double minSizePct = 2;           // entry size at the lowest score that enters, percent of the funds
+    private final double maxSizePct = 10;          // entry size at a score of 100, percent of the funds
+    private final double takeProfitPct = 5;        // gain over the entry that sells and detaches
+    private final double stopLossPct = 3;          // loss under the entry that sells and detaches
+
+    private final Map<String, Integer> scores = new HashMap<>();   // by instrument symbol
+    private final Map<String, Double> entries = new HashMap<>();   // the price of each open entry
+    private final Set<String> done = new HashSet<>();
+
+    @Override
+    public KlineInterval getInterval() {
+        return KlineInterval.s1;                   // the candles the strategy reads
+    }
+
+    // The notice's data reaches the strategy here. A notice without a readable score keeps -1, which never enters.
+    @Override
+    public void onAttach(StrategyContext context) {
+        if (context.getInstrumentCount() == 0) {
+            return;
+        }
+        int score = -1;
+        try {
+            score = (int) Double.parseDouble(context.getData("signal.score"));
+        } catch (NumberFormatException notANumber) {
+            // the provider sent text (or nothing) there: not a score
+        }
+        scores.put(context.getInstrument(0), score);
+    }
+
+    @Override
+    public void onDetach(StrategyContext context) {
+        if (context.getInstrumentCount() > 0) {
+            scores.remove(context.getInstrument(0));
+        }
+    }
+
+    // Enters once, with a size that follows the score, and leaves on a target or a stop.
+    @Override
+    public void update(Kline kline) {
+        super.update(kline);
+        Instrument instrument = kline.getInstrument();
+        String symbol = instrument.symbol();
+        if (done.contains(symbol)) {
+            return;
+        }
+        double price = kline.getClose().doubleValue();
+        Double entry = entries.get(symbol);
+
+        if (entry == null) {
+            int score = scores.getOrDefault(symbol, -1);
+            if (score < minScore) {
+                return;
+            }
+            double share = (Math.min(score, 100) - minScore) / Math.max(1.0, 100.0 - minScore);
+            emitSignal(new BuySignal(this, instrument, price)
+                    .setSizePercent(minSizePct + (maxSizePct - minSizePct) * share));
+            entries.put(symbol, price);
+            return;
+        }
+
+        double gainPct = (price / entry - 1.0) * 100.0;
+        if (gainPct >= takeProfitPct || gainPct <= -stopLossPct) {
+            emitSignal(new SellSignal(this, instrument, price));   // close what the strategy holds first
+            entries.remove(symbol);
+            done.add(symbol);
+            detach(instrument);                                    // then leave the source
+        }
+    }
+}
+```
 
 For a `dex` source the attachment reads one instrument, the pair the pool's candles carry (`Rocco/WETH`): `getInstrument(0)` is
 its symbol and `instrumentList().get(0)` the `Instrument`, which `createInfoStrategySignal` takes. `onAttach` runs when the pool
@@ -577,6 +670,7 @@ fails to compile with a missing-method error, not a runtime one:
 |--------|-------------|
 | `emitBuy(instrument, price)` / `emitSell(instrument, price)` | Anywhere in the strategy class itself — `update()`, `onChange()` before it delegates, helper methods |
 | `emitBuy(price)` / `emitSell(price)` | Only inside a window listener (`AbstractWindowListener.onChange`, see below) — the instrument is implicit there |
+| `emitBuy(price, sizePercent)` / `emitSell(price, sizePercent)` | The same, with the size of the entry, or of the part of the position the sell closes (see [Sizing](#sizing)) |
 | `emitSignal(signal)` | Custom signal (`BuySignal`, `SellSignal`, `InfoStrategySignal`), either context |
 
 ### Data / analytics signals — `InfoStrategySignal`
@@ -628,9 +722,27 @@ Subscribers read the fields with `signal.get("key")` / `signal.has("key")` and
 
 ## Sizing
 
-A strategy says when and which way, not how much. `emitBuy(price)` and `emitSell(price)` carry a price and nothing
-else, and no call puts a quantity or a notional on a signal. The size of each entry is a setting of the run,
-`percentAmountToLock`: the percentage of the account's free balance that an entry locks, above 0 and up to 100.
+A strategy says when and which way, and may say how much of the account an entry takes. `emitBuy(price)` and
+`emitSell(price)` carry a price and nothing else, and then the size of each entry is a setting of the run,
+`percentAmountToLock`: the share of the account's funds that an entry locks, in percent, above 0 and up to 100, and
+never more than the balance that is free. Entries opened on one account lock the same share each: with `10` on an
+account of 100, two open entries lock 10 each.
+
+Inside a window listener, `emitBuy(price, sizePercent)` is the same call with a size of its own for that entry, in
+percent of the account's funds, above 0 and up to 100 (a value outside that range throws an `IllegalArgumentException`).
+It wins over `percentAmountToLock` for that entry, and it never locks more than the balance that is free:
+
+```java
+emitBuy(price, 5);   // this entry takes 5% of the account's funds
+```
+
+At strategy-class level there is no size form: create the signal with `createBuySignal(instrument, price)`, call
+`setSizePercent(percent)` on it and emit it with `emitSignal`.
+
+`emitSell(price, sizePercent)` says how much of the open position that sell closes, in percent (it is `setSellPercent`).
+It matters only in multiple-long execution (`ExecutionMode.LONG_MULTI`), where entries stack: each sell closes that
+share of what is still open, so two sells of 50 close a half and then a half of the rest, three quarters in all. In
+the default long execution a sell closes the position whatever size it carries.
 
 Where it is given depends on the run: `baseConfig` for a backtest or a sweep, the `paper` block for a paper live
 run. Left out, a backtest puts the whole free balance into each entry (all-in) and a live run's paper account locks
