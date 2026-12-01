@@ -3,7 +3,7 @@ name: qtsurfer-java-strategy
 description: Write, review, and debug QTSurfer Java trading strategies — classes extending a strategy base class (AbstractTickerStrategy, AbstractKlineStrategy, or AbstractFundingRateStrategy). Use when configuring indicators, window listeners, or per-instrument state, or submitting a strategy to backtest via the MCP server.
 license: Apache-2.0
 metadata:
-  version: 1.7.1
+  version: 1.8.0
 ---
 
 # QTSurfer Java Strategy
@@ -524,10 +524,38 @@ public class Watcher extends AbstractKlineStrategy {
 without segments); `getVenueType()` (the enum `VenueType`: `CEX`, `DEX`) and `getType()` (the enum `MarketDataSource`:
 `Ticker`, `KLine`, `FundingRate`), with `getVenueTypeName()` (`"cex"` or `"dex"`) and `getTypeName()` (`"ticker"`,
 `"kline"` or `"funding"`) as the same values in text; `getInstrumentCount()`, `getInstrument(int)` (the symbol),
-`hasInstrument(String)` and `instrumentList()`; `isWarmingUp()`; and `getReason()`, never `null`: `""` on an attach and, on
+`hasInstrument(String)` and `instrumentList()`; `isWarmingUp()`; `getData(String)` (the text the notice that made the
+attachment carried under that key, `""` when it carried none), `hasData(String)`, `getDataCount()` and `getDataKey(int)` (the
+keys, in alphabetical order), all empty for an attachment that does not come from a notice and in a backtest; and `getReason()`, never `null`: `""` on an attach and, on
 a detach, one of `REASON_OWNER`, `REASON_REFUSED`, `REASON_POOL_GONE`, `REASON_CAPACITY`, `REASON_FUNDS` or `REASON_STRATEGY` (as text:
 `"OWNER"`, ...). A source dropped for lack of data, and a `dex` pool of a pair the run already reads, arrive as
 `REASON_REFUSED`.
+
+The `data` is what the provider of a signal channel put in the notice that attached the source: text values, as they
+were sent. A strategy that decides with its own threshold on a score the provider sends:
+
+```java
+public class ScoreGate extends AbstractKlineStrategy {
+
+    private final double minScore = 60;                 // lowest signal.score worth watching
+    private final Set<String> watching = new HashSet<>();
+
+    @Override
+    public void onAttach(StrategyContext context) {
+        String raw = context.getData("signal.score");
+        if (raw.isEmpty() || context.getInstrumentCount() == 0) {
+            return;                                     // this attachment carries no score
+        }
+        try {
+            if (Double.parseDouble(raw) >= minScore) {
+                watching.add(context.getInstrument(0));
+            }
+        } catch (NumberFormatException notANumber) {
+            // the provider sent text there: not a score
+        }
+    }
+}
+```
 
 For a `dex` source the attachment reads one instrument, the pair the pool's candles carry (`Rocco/WETH`): `getInstrument(0)` is
 its symbol and `instrumentList().get(0)` the `Instrument`, which `createInfoStrategySignal` takes. `onAttach` runs when the pool

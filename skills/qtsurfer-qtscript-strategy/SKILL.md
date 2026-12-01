@@ -3,7 +3,7 @@ name: qtsurfer-qtscript-strategy
 description: Write, review, and debug QTSurfer strategies in QTScript (.qtscript) — a compact strategy language, currently in beta, whose braced bodies are plain Java. Use when writing a strategy as sections (strategy, param, init, instruments, uses, setup:, windows, onCommand) instead of a Java class, or when reading QTScript compile and run-time errors, on the platform or in the QTSurfer Laboratory, which runs QTScript in the browser. For the full Java strategy API — the indicator catalogue, listeners, state and signals used inside every body — see the qtsurfer-java-strategy skill.
 license: Apache-2.0
 metadata:
-  version: 1.7.0
+  version: 1.8.0
 ---
 
 # QTSurfer QTScript Strategy
@@ -204,6 +204,30 @@ Inside either body `$context` is the attachment, with these accessors and nothin
 | `$context.hasInstrument("BTC/USDT")` | whether it reads that instrument |
 | `$context.isWarmingUp()` | whether the attachment has a warm-up to replay (`warmFrom` above `0`) |
 | `$context.getReason()` | never `null`: `""` in `onAttach`; in `onDetach` one of `"OWNER"`, `"REFUSED"`, `"POOL_GONE"`, `"CAPACITY"`, `"FUNDS"` or `"STRATEGY"`. A source dropped for lack of data, and a `dex` pool of a pair the run already reads, arrive as `"REFUSED"` |
+| `$context.getData("signal.score")` | the value the notice that made this attachment carried under that key, a `String`; `""` when it carried none, and for an attachment that does not come from a notice |
+| `$context.hasData("signal.score")` | whether the notice carried that key |
+| `$context.getDataCount()`, `$context.getDataKey(i)` | how many entries the notice carried, and the `i`th key, in alphabetical order |
+
+The `data` is what the provider of a signal channel put in the notice that attached the source: text values, as they
+were sent. A strategy that decides with its own threshold on a score the provider sends:
+
+```qtscript
+strategy "Score gate" kline
+
+param minScore = 60 "Lowest signal.score worth watching"
+
+onAttach {
+  String raw = $context.getData("signal.score");
+  if (raw.isEmpty()) return;                       // this attachment carries no score
+  try {
+    if (Double.parseDouble(raw) >= minScore && $context.getInstrumentCount() > 0) {
+      getStateStore($context.getInstrument(0)).set("watching");
+    }
+  } catch (NumberFormatException notANumber) {
+    // the provider sent text there: not a score
+  }
+}
+```
 
 For a `dex` source the attachment reads one instrument, the pair the pool's candles carry (`Rocco/WETH`), and `onAttach` runs
 when the pool delivers its first candle, just before it (the live execution guide, "The instrument of a pool"). Attached with
