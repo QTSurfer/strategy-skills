@@ -673,6 +673,40 @@ fails to compile with a missing-method error, not a runtime one:
 | `emitBuy(price, sizePercent)` / `emitSell(price, sizePercent)` | The same, with the size of the entry, or of the part of the position the sell closes (see [Sizing](#sizing)) |
 | `emitSignal(signal)` | Custom signal (`BuySignal`, `SellSignal`, `InfoStrategySignal`), either context |
 
+### Configuring an order before emitting it
+
+The `emitBuy(price)` and `emitSell(price)` helpers send a market order and accept only a price. To configure an
+order, create its signal, set the options and emit it exactly once. Inside a window listener the signal is created
+with `createBuySignal(price)` / `createSellSignal(price)`; at strategy-class level with `createBuySignal(instrument,
+price)`:
+
+```java
+import com.wualabs.qtsurfer.engine.exchange.trade.OrderFlag;
+import com.wualabs.qtsurfer.engine.strategy.event.signal.BuySignal;
+import com.wualabs.qtsurfer.engine.strategy.event.signal.MarketHintSignal.OrderKind;
+
+BuySignal buy = createBuySignal(price);
+buy.setOrderKind(OrderKind.limit);
+buy.setMaxTries(3);
+buy.setFlags(OrderFlag.GTC);
+buy.setStopPrice(price * 0.97);
+emitSignal(buy);
+```
+
+| Method | Meaning |
+|--------|---------|
+| `setOrderKind(OrderKind.market)` / `setOrderKind(OrderKind.limit)` | market (the default) or limit at the signal's `price` |
+| `setMaxTries(n)` | attempts of a limit buy; `n` must be positive |
+| `setFlags(flags...)` | order flags such as `FOK`, `IOC`, `GTC`; support depends on the venue |
+| `setSellPercent(percent)` | percentage of the position to close; for multiple-long execution, default `100` |
+| `setStopPrice(price)`, `setStopLimitPrice(price)` | fixed protective stop armed after the entry fills, and its optional limit price |
+| `setTrailPercent(percent)` | trailing protective stop, as a percentage from the running favourable extreme |
+| `setStopCondition(condition)` | live predicate gating an engine-managed stop |
+
+Express protective risk on the entry signal with `setStopPrice` or `setTrailPercent`; do not emit a standalone stop
+order. A QTScript body writes the same code with `BuySignal`, `SellSignal`, `MarketHintSignal` and `OrderKind` already in
+scope, so no import is needed there (see the `qtsurfer-qtscript-strategy` skill).
+
 ### Data / analytics signals — `InfoStrategySignal`
 
 For non-trading strategies that emit **computed fields** (analytics, metrics) rather than
