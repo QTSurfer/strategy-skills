@@ -750,12 +750,31 @@ Your Java, plus what is already in scope:
 | `value("name")` | any other indicator's current value |
 | `isValue("name")` | whether an indicator has a value that is not 0, `false` until it has one (see "A condition: `isValue`") |
 | `emitBuy(price)`, `emitSell(price)`, `emitInfo(key, values…)`, `emitSignal(signal)` | signal emission |
+| `createBuySignal(price)`, `createSellSignal(price)` | a signal to configure before you emit it (see "Configuring an order before emitting it") |
+| `BuySignal`, `SellSignal`, `MarketHintSignal`, `OrderKind` | the types of those signals and of their order kind (`OrderKind.limit`, `OrderKind.market`), with no import |
 | `emitBuy(price, sizePercent)`, `emitSell(price, sizePercent)` | the same, with a size (see "Sizing") |
 | `indicators`, `instrument`, `strategy` | the listener's own fields |
 | `getPrevInstant()`, `getCurrInstant()`, `getEngineVersion()` | the closing window's boundaries, the running engine |
 
 Every `param` is readable by name, and nothing needs importing: the packages a strategy is allowed
 to use are already in scope.
+
+### Configuring an order before emitting it
+
+`emitBuy(price)` and `emitSell(price)` send a market order. To send a limit order, or to arm a protective stop
+with the entry, create the signal, set its options and pass it to `emitSignal` exactly once:
+
+```
+BuySignal buy = createBuySignal(close * 0.995);
+buy.setOrderKind(OrderKind.limit);
+buy.setStopPrice(close * 0.97);
+emitSignal(buy);
+```
+
+The options are the ones of the Java strategy API (`setOrderKind`, `setMaxTries`, `setFlags`, `setSellPercent`,
+`setStopPrice`, `setStopLimitPrice`, `setTrailPercent`, `setStopCondition`; see "Configuring an order before emitting
+it" in the `qtsurfer-java-strategy` skill), and the signal types and `OrderKind` need no import. In Java the same
+code needs `import com.wualabs.qtsurfer.engine.strategy.event.signal.MarketHintSignal.OrderKind;`.
 
 ### A condition: `isValue`
 

@@ -9,6 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added ✨
 
+- **`qtsurfer-qtscript-strategy` 1.8.0 and `qtsurfer-java-strategy` 1.8.0: how a body configures an order before emitting it.**
+  `createBuySignal(price)` and `createSellSignal(price)` give a signal to set `setOrderKind(OrderKind.limit)`, `setStopPrice` and the other
+  options on before `emitSignal`. In QTScript `BuySignal`, `SellSignal`, `MarketHintSignal` and `OrderKind` are in scope with no import,
+  and the skill gains the section and the two rows of the scope table; the Java skill gains the same section with its imports and the table
+  of options, so both say the same thing.
+
 - **`qtsurfer-qtscript-strategy` 1.8.0 and `qtsurfer-java-strategy` 1.8.0: a strategy can say how much of the account an entry takes, and the size of an entry is a share of the funds.**
   `emitBuy(price, sizePercent)` (QTScript, and Java inside a window listener) gives an entry a size of its own, in percent of the account's
   funds, above 0 and up to 100, which wins over the run's `percentAmountToLock` and never locks more than the free balance; a value
