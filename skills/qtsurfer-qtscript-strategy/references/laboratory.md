@@ -45,6 +45,13 @@ lenient than the platform with the store. Numeric casts, such as `(int) d`, it r
 - a counter read as a value: `(Integer) store.getState("bars", 0)` after `store.inc("bars")` is a
   `ClassCastException`.
 
+## Defaults that differ
+
+The Laboratory runs its own copy of the indicators, which still has the earlier defaults: `sma(n)` is the discrete
+(block) average and `rsi(n)` is Cutler's RSI over those averages. The platform changes both from engine
+`1.0.0-alpha.44`. For the same line on both, pass the flag: `rsi(14, false)` is Wilder's RSI on both, and
+`sma("s", 20, false)` is the sliding average on both. `rsi(14, true)` is not the same on both.
+
 ## What does not apply here
 
 The Laboratory has no API in front of it: nothing is registered, validated or sized from the file. Where

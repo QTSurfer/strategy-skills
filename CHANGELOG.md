@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed 🔄
+
+- **`qtsurfer-java-strategy` 1.8.1 and `qtsurfer-qtscript-strategy` 1.8.1: from engine `1.0.0-alpha.44` an SMA is sliding and an RSI is Wilder's unless the strategy asks otherwise.**
+  Earlier engines default to the discrete (block) SMA and to Cutler's RSI over those averages. The indicator references give both, say
+  how to pass the flag so that a strategy means the same on either, and note that `volatility` and `percentVolatility` average the
+  same way as the SMA. The Laboratory page says that it still has the earlier defaults.
+
 ### Added ✨
 
 - **`qtsurfer-qtscript-strategy` 1.8.0 and `qtsurfer-java-strategy` 1.8.0: how a body configures an order before emitting it.**

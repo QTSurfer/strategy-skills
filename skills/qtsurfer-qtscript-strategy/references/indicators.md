@@ -29,7 +29,7 @@ call by its bare name, like `ema(20)` or `atr(14)`.
 
 | Name | What it is | Notes |
 |---|---|---|
-| `sma` | Simple moving average | Discrete by default; `sma(String, int, boolean)` with `false` is the continuous mode |
+| `sma` | Simple moving average | Sliding by default; `sma(String, int, boolean)` with `true` is the discrete (block) mode. Engines before `1.0.0-alpha.44` and [the Laboratory](laboratory.md#defaults-that-differ) default to discrete: pass the flag if it matters |
 | `ema` | Exponential moving average | |
 | `wma` | Weighted moving average | |
 | `tema` | Triple exponential moving average | |
@@ -41,7 +41,7 @@ call by its bare name, like `ema(20)` or `atr(14)`.
 
 | Name | What it is | Notes |
 |---|---|---|
-| `rsi` | Relative strength index | Cutler's by default; `rsi(int, boolean)` with `false` is Wilder's smoothing |
+| `rsi` | Relative strength index | Wilder's by default; `rsi(int, boolean)` with `true` is Cutler's (simple averages). Engines before `1.0.0-alpha.44` and [the Laboratory](laboratory.md#defaults-that-differ) default to Cutler's over discrete (block) averages: pass the flag if it matters |
 | `stochRsi` | Stochastic RSI | Between 0 and 100; `stochRsi(14)` registers `stochRsi14` |
 | `macd` | Moving average convergence divergence | 12 and 26 by default; `macd()` registers `macd`; the last form runs it on another indicator |
 | `cci` | Commodity channel index | `cci(20)` registers `cci20` |
@@ -61,7 +61,7 @@ call by its bare name, like `ema(20)` or `atr(14)`.
 | `atr` | Average true range, with Wilder's smoothing | **Reads whole bars: use it in a `kline` strategy.** On a `ticker` strategy its values are not the bar's and mean nothing. `atr()` registers `atr14`. There is no `pro.atr` |
 | `stdDev` | Standard deviation | |
 | `variance` | Variance | |
-| `volatility` | Average of how often the price changes | `volatility(5)` registers `vol5` |
+| `volatility` | Average of how often the price changes | `volatility(5)` registers `vol5`. The average is sliding; discrete (block) on engines before `1.0.0-alpha.44` |
 | `percentVolatility` | The same as a percentage | `percentVolatility(5)` registers `pvol5` |
 
 ## Distance and change
