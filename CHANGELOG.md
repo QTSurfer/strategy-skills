@@ -16,6 +16,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added ✨
 
+- **`qtsurfer-qtscript-strategy` 1.9.0 and `qtsurfer-java-strategy` 1.9.0: a backtest or a sweep can hand a strategy notice data.**
+  A request's `attachContext` reaches the strategy's attach exactly as a notice's data does live: `$context.getData(key)` in QTScript,
+  `context.getData(key)` in `onAttach` in Java; without it the data is empty, as before. Both skills gain the section "Notice data in a
+  backtest or a sweep" with the same example (a strategy that does not enter above a risk score), and the sentences that said a
+  backtest never has notice data now say what it has.
+
 - **`qtsurfer-qtscript-strategy` 1.8.0 and `qtsurfer-java-strategy` 1.8.0: how a body configures an order before emitting it.**
   `createBuySignal(price)` and `createSellSignal(price)` give a signal to set `setOrderKind(OrderKind.limit)`, `setStopPrice` and the other
   options on before `emitSignal`. In QTScript `BuySignal`, `SellSignal`, `MarketHintSignal` and `OrderKind` are in scope with no import,
