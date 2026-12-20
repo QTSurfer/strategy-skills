@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed 🐛
+
+- **`qtsurfer-java-strategy` 1.9.1 and `qtsurfer-qtscript-strategy` 1.9.1: the skills say what the published API guides say, and their examples compile.**
+  Notice data and `attachContext` keys take letters of either case and keep it; `getData` and `hasData` find the exact key, two keys
+  that differ only in case are a `400`, and `getDataKey` returns keys in ascending order of their characters (upper case first). A
+  live run's paper account locks 10% by default only when its pairs share one account. In QTScript, the `strategy` header takes a
+  quoted text or one identifier, the `unknown pro indicator` message lists every name and names are case-sensitive (`zScore`), and
+  `clamp` has no form with a predicate. In Java, the Watcher has its imports, `createInfoSignal()` is shown inside a window
+  listener, and the fragments that did not compile (engine version, activity, trailing exits, conditional stop-loss, re-entry,
+  volatility gate, example 1) declare what they use. Six pro classes with no call on `Pro` are named as Java-only.
+
 ### Changed 🔄
 
 - **`qtsurfer-java-strategy` 1.8.1 and `qtsurfer-qtscript-strategy` 1.8.1: from engine `1.0.0-alpha.44` an SMA is sliding and an RSI is Wilder's unless the strategy asks otherwise.**

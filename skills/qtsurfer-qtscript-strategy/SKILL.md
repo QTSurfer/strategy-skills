@@ -3,7 +3,7 @@ name: qtsurfer-qtscript-strategy
 description: Write, review, and debug QTSurfer strategies in QTScript (.qtscript) — a compact strategy language, currently in beta, whose braced bodies are plain Java. Use when writing a strategy as sections (strategy, param, init, instruments, uses, setup:, windows, onCommand) instead of a Java class, or when reading QTScript compile and run-time errors, on the platform or in the QTSurfer Laboratory, which runs QTScript in the browser. For the full Java strategy API — the indicator catalogue, listeners, state and signals used inside every body — see the qtsurfer-java-strategy skill.
 license: Apache-2.0
 metadata:
-  version: 1.8.1
+  version: 1.9.1
 ---
 
 # QTSurfer QTScript Strategy
@@ -65,7 +65,8 @@ strategy Bars kline               // candles
 strategy Rates funding            // funding rates
 ```
 
-The first line of every file. A quoted name is kept verbatim as the strategy's title; the Java class
+The first line of every file. The name is a quoted text, or one identifier without quotes (`Reversion`); a name with spaces
+needs the quotes. A quoted name is kept verbatim as the strategy's title; the Java class
 name is derived from it (`"RSI reversion"` → `RSIreversion`). The optional keyword picks the data
 source, and maps to the base class you would otherwise have extended (ticker, kline or funding-rate
 — see *Strategy base classes* in the `qtsurfer-java-strategy` skill). There is no `ticker` keyword:
@@ -204,12 +205,18 @@ Inside either body `$context` is the attachment, with these accessors and nothin
 | `$context.hasInstrument("BTC/USDT")` | whether it reads that instrument |
 | `$context.isWarmingUp()` | whether the attachment has a warm-up to replay (`warmFrom` above `0`) |
 | `$context.getReason()` | never `null`: `""` in `onAttach`; in `onDetach` one of `"OWNER"`, `"REFUSED"`, `"POOL_GONE"`, `"CAPACITY"`, `"FUNDS"` or `"STRATEGY"`. A source dropped for lack of data, and a `dex` pool of a pair the run already reads, arrive as `"REFUSED"` |
-| `$context.getData("signal.score")` | the value the notice that made this attachment carried under that key, a `String`; `""` when it carried none, and for an attachment that does not come from a notice. In a backtest or a sweep, the value of that key in the request's `attachContext`, and `""` without one |
+| `$context.getData("signal.score")` | the value the notice that made this attachment carried under that exact key (case included), a `String`; `""` when it carried none, and for an attachment that does not come from a notice. In a backtest or a sweep, the value of that key in the request's `attachContext`, and `""` without one |
 | `$context.hasData("signal.score")` | whether the notice (in a backtest or a sweep, the `attachContext`) carried that key |
-| `$context.getDataCount()`, `$context.getDataKey(i)` | how many entries the notice (or the `attachContext`) carried, and the `i`th key, in alphabetical order |
+| `$context.getDataCount()`, `$context.getDataKey(i)` | how many entries the notice (or the `attachContext`) carried, and the `i`th key, in ascending order of its characters (upper case before lower case) |
 
 The `data` is what the provider of a signal channel put in the notice that attached the source: text values, as they
-were sent. A strategy that reads a score the provider sends, enters only the sources that pass its threshold, sizes the entry
+were sent.
+
+A key is found by its exact text, case included: `$context.hasData("delaySec")` does not find `delaysec`. The `data` of a notice
+takes keys in letters of either case and keeps each one as it was sent; two keys of one notice that differ only in case are
+refused with a `400`. Agree on one spelling per field with the provider (for example `delaySec`) and keep to it.
+
+A strategy that reads a score the provider sends, enters only the sources that pass its threshold, sizes the entry
 by the score, and leaves on a target or a stop:
 
 ```qtscript
@@ -316,12 +323,15 @@ A Java strategy overrides the same two methods of `Strategy` — see "Attached a
 ### Notice data in a backtest or a sweep
 
 A backtest has no notice, so the data comes from its request: `attachContext`, a map of text with the limits of a notice's
-`data` (up to 32 entries, keys such as `risk.score`, values of 1 to 256 characters). The strategy reads it in `onAttach`
+`data` (up to 32 entries, keys such as `risk.score` or `delaySec`, values of 1 to 256 characters). The strategy reads it in `onAttach`
 through the same four accessors as live, `$context.getData`, `$context.hasData`, `$context.getDataCount` and
 `$context.getDataKey`, and a sweep gives the same map to every run of its grid, at every offset and in every fold (the
 backtest guide, "Notice data in a backtest"; the sweep guide, "Notice data in a sweep"). Without `attachContext` they answer
 `""`, `false` and `0`. The other fields of `$context` (`getId()`, `getExchange()`, the instruments) are what a backtest gives
 them, with or without it.
+
+The keys of an `attachContext` follow the same rules as a notice's: letters of either case, kept as sent, and two keys that
+differ only in case are a `400`. The strategy finds a key by its exact text, so the spelling in the request is the one it reads.
 
 A strategy that does not trade a source its provider scored as too risky reads `risk.score` and keeps it per instrument,
 enters once, and leaves on a target or a stop. A score above `maxRisk` keeps it out. A request without `attachContext`, or with
@@ -493,7 +503,9 @@ the builder, `InstrumentGroupRTIndicator`.
 
 A call whose arguments match none of them is rejected with the forms that do exist: `ema(1, 2, 3)` answers that its forms are `ema(int)`,
 `ema(String, int)` and `ema(String, String, int)`. The methods that take a function (`predicate`, `fun`, `decorate`,
-`periodCount`, `isTrue`) and `conditional`, which takes a function and indicators as objects, can only be written in Java. To
+`periodCount`, `isTrue`) and `conditional`, which takes a function and indicators as objects, can only be written in Java.
+`clamp` has no form with a predicate in QTScript: its forms are `clamp(String, Number, Number)` and
+`clamp(String, String, Number, Number)`; the forms with a predicate are Java only. To
 compare an indicator with a number, use `equal`, `notEqual`, `greatThan`, `greatOrEqual`, `lessThan` or `lessOrEqual`. To read the
 comparison as true or false inside a `{ }` body, use `isEqual`, `isNotEqual`, `isGreatThan`, `isGreatOrEqual`, `isLessThan` or
 `isLessOrEqual`: see "A condition: `isValue`".
@@ -689,8 +701,9 @@ these messages:
 - `uses needs the indicators to bring in: uses pro.* or uses pro.adx, pro.ichimoku`, when nothing follows `uses`.
 - `expected pro.* or pro.<indicator>, found 'pro'`, for `uses pro`.
 - `unknown set 'ta': the only set is pro`, for a set that does not exist.
-- `unknown pro indicator 'zscore': the pro indicators are adx, cmf, garmanKlass, ichimoku, kurtosis, mfi, obv, parkinson,
-  rogersSatchell, superTrend, vwap, yangZhang`, for a member that does not exist.
+- `unknown pro indicator 'zscore': the pro indicators are acceleratorOscillator, adaptiveFisherTransform, adl, adx, …, yangZhang, zScore`,
+  for a member that does not exist. The message lists every pro indicator (it is cut here), and the names are case-sensitive:
+  the valid one is `zScore`, with a capital `S`, not `zscore`.
 - `expected pro.* or pro.<indicator> here`, for a comma with nothing after it, as in `uses pro.adx,`.
 - `expected pro.* or pro.<indicator>, found 'pro.adx pro.obv'`, for two members with no comma between them.
 
@@ -954,8 +967,9 @@ share of what is still open, so two sells of 50 close a half and then a half of 
 the default long execution a sell closes the position whatever size it carries.
 
 Where it is given depends on the run: `baseConfig` for a backtest or a sweep, the `paper` block for a paper
-live run. Left out, a backtest puts the whole free balance into each entry (all-in) and a live run's paper
-account locks 10%. To see how a strategy behaves at another size, run it again with another
+live run. Left out, a backtest puts the whole free balance into each entry (all-in), and a live run's paper
+account locks 10% when its pairs share one account (`accounts: currency`) and the whole free balance with an account
+per instrument (`accounts: instrument`), as a backtest does. To see how a strategy behaves at another size, run it again with another
 `percentAmountToLock`; the file does not change.
 
 ## What QTScript does not do
