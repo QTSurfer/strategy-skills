@@ -132,16 +132,24 @@ values it gives while it warms up: the `min` of an RSI is 0 from the start.
 // If indicator == coef → thenIndicator else elseIndicator
 .equal("selected", "signal", 1, "emaFast", "emaSlow")
 .conditional("out", "flag", ind -> ind.getValue() > 0, thenInd, elseInd)
+.conditional("out", "flag", ind -> ind.getValue() > 0, thenInd)   // no else: it keeps its value while the predicate is false
 ```
+
+`thenInd` and `elseInd` are `RTIndicator` instances, not names, so a `conditional` is written in Java: QTScript has no form for it.
 
 ## Transformations
 
 ```java
-.clamp("price", 0.0, 100.0)          // clamp to [min, max]
-.clamp("price", v -> v < 0, 0.0)     // clamp when predicate true
-.round("price", 2)                    // round to N decimals
+.clamp("price", 0.0, 100.0)               // clamp to [min, max] → "clmpprice"
+.clamp("limited", "price", 0.0, 100.0)    // the same, with a name of its own
+.clamp("price", v -> v < 0, 0.0)          // clamp when predicate true: the value becomes 0.0 → "clmpprice"
+.clamp("floored", "price", v -> v < 0, 0.0)   // the same, with a name of its own
+.round("price", 2)                        // round to N decimals
 .decorate("price", "price", ind -> new MyWrapper(ind))
 ```
+
+`clamp` has no form with a predicate in QTScript: its forms are `clamp(String, Number, Number)` and
+`clamp(String, String, Number, Number)`; the forms with a predicate are Java only.
 
 ## Window listeners
 
@@ -247,7 +255,7 @@ describes.
 
 ## Advanced indicator catalogue (statistics & pro)
 
-Beyond the fluent builder methods above, the engine ships ~150 indicator classes across two tiers,
+Beyond the fluent builder methods above, the engine ships more indicator classes, across two tiers,
 one sub-package per category: `com.wualabs.qtsurfer.engine.indicators.<category>` for the indicators of every
 plan (`averages`, `momentum`, `distance`, `bollinger`, `statistics`, …) and
 `com.wualabs.qtsurfer.engine.indicators.<category>.pro` for the **pro** tier
@@ -307,6 +315,9 @@ some (lombok-built) differ, so check the class. The classes by category, with th
 Compose them by feeding one indicator's read-only view into another's `(RTIndicator, …)` constructor
 (e.g. a `ZScore` of an `Sma`). This is how to do rolling stats / aggregation **without
 reinventing the wheel** in `update()`.
+
+Six pro classes, `Beta`, `Correlation`, `Covariance`, `InformationRatio`, `Smma` and `TreynorRatio`, have no call on `Pro` and
+no QTScript form: in Java, add them by class, as above; a QTScript file cannot use them.
 
 ## Writing a custom RTIndicator
 

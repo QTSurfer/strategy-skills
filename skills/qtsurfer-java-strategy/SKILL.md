@@ -3,7 +3,7 @@ name: qtsurfer-java-strategy
 description: Write, review, and debug QTSurfer Java trading strategies — classes extending a strategy base class (AbstractTickerStrategy, AbstractKlineStrategy, or AbstractFundingRateStrategy). Use when configuring indicators, window listeners, or per-instrument state, or submitting a strategy to backtest via the MCP server.
 license: Apache-2.0
 metadata:
-  version: 1.8.1
+  version: 1.9.1
 ---
 
 # QTSurfer Java Strategy
@@ -498,11 +498,20 @@ A live run can start with no market-data source and wait, and have one attached,
 you override them:
 
 ```java
+import com.wualabs.qtsurfer.engine.core.KlineInterval;
+import com.wualabs.qtsurfer.engine.strategy.AbstractKlineStrategy;
 import com.wualabs.qtsurfer.engine.strategy.StrategyContext;
+import java.util.HashSet;
+import java.util.Set;
 
 public class Watcher extends AbstractKlineStrategy {
 
     private final Set<String> watching = new HashSet<>();
+
+    @Override
+    public KlineInterval getInterval() {
+        return KlineInterval.s1;
+    }
 
     @Override
     public void onAttach(StrategyContext context) {
@@ -525,15 +534,21 @@ without segments); `getVenueType()` (the enum `VenueType`: `CEX`, `DEX`) and `ge
 `Ticker`, `KLine`, `FundingRate`), with `getVenueTypeName()` (`"cex"` or `"dex"`) and `getTypeName()` (`"ticker"`,
 `"kline"` or `"funding"`) as the same values in text; `getInstrumentCount()`, `getInstrument(int)` (the symbol),
 `hasInstrument(String)` and `instrumentList()`; `isWarmingUp()`; `getData(String)` (the text the notice that made the
-attachment carried under that key, `""` when it carried none), `hasData(String)`, `getDataCount()` and `getDataKey(int)` (the
-keys, in alphabetical order), all empty for an attachment that does not come from a notice; in a backtest or a sweep they answer from the
+attachment carried under that exact key, case included, `""` when it carried none), `hasData(String)`, `getDataCount()` and `getDataKey(int)` (the
+keys, in ascending order of their characters, upper case before lower case), all empty for an attachment that does not come from a notice; in a backtest or a sweep they answer from the
 request's `attachContext`, and are empty without it (see "Notice data in a backtest or a sweep" below); and `getReason()`, never `null`: `""` on an attach and, on
 a detach, one of `REASON_OWNER`, `REASON_REFUSED`, `REASON_POOL_GONE`, `REASON_CAPACITY`, `REASON_FUNDS` or `REASON_STRATEGY` (as text:
 `"OWNER"`, ...). A source dropped for lack of data, and a `dex` pool of a pair the run already reads, arrive as
 `REASON_REFUSED`.
 
 The `data` is what the provider of a signal channel put in the notice that attached the source: text values, as they
-were sent. A strategy that reads a score the provider sends, enters only the sources that pass its threshold, sizes the entry
+were sent.
+
+A key is found by its exact text, case included: `hasData("delaySec")` does not find `delaysec`. The `data` of a notice takes
+keys in letters of either case and keeps each one as it was sent; two keys of one notice that differ only in case are refused
+with a `400`. Agree on one spelling per field with the provider (for example `delaySec`) and keep to it.
+
+A strategy that reads a score the provider sends, enters only the sources that pass its threshold, sizes the entry
 by the score, and leaves on a target or a stop:
 
 ```java
@@ -665,11 +680,14 @@ A QTScript strategy does the same with `onAttach { }` and `onDetach { }` — see
 ### Notice data in a backtest or a sweep
 
 A backtest has no notice, so the data comes from its request: `attachContext`, a map of text with the limits of a notice's
-`data` (up to 32 entries, keys such as `risk.score`, values of 1 to 256 characters). The strategy reads it in `onAttach`
+`data` (up to 32 entries, keys such as `risk.score` or `delaySec`, values of 1 to 256 characters). The strategy reads it in `onAttach`
 through the same four methods as live, `getData`, `hasData`, `getDataCount` and `getDataKey`, and a sweep gives the same map
 to every run of its grid, at every offset and in every fold (the backtest guide, "Notice data in a backtest"; the sweep
 guide, "Notice data in a sweep"). Without `attachContext` they answer `""`, `false` and `0`. The other fields of the
 context (`getId()`, `getExchange()`, the instruments) are what a backtest gives them, with or without it.
+
+The keys of an `attachContext` follow the same rules as a notice's: letters of either case, kept as sent, and two keys that
+differ only in case are a `400`. The strategy finds a key by its exact text, so the spelling in the request is the one it reads.
 
 A strategy that does not trade a source its provider scored as too risky reads `risk.score` and keeps it per instrument,
 enters once, and leaves on a target or a stop. A score above `maxRisk` keeps it out. A request without `attachContext`, or with
@@ -822,6 +840,7 @@ matching the `emitBuy` convention:
 - **Top-level strategy (`update()`) — `createInfoStrategySignal(instrument)`**, instrument explicit:
 
 ```java
+// in update(Ticker ticker), with instrument = ticker.instrument() and z and vwap read from the indicators
 var signal = createInfoStrategySignal(instrument);  // from AbstractTickerStrategy
 signal.set("interval", "1m");
 signal.set("zscore", z);
@@ -832,6 +851,8 @@ emitSignal(signal);
 - **Inside a window listener (`AbstractWindowListener.onChange`) — `createInfoSignal()`**, instrument implicit:
 
 ```java
+// in the onChange of a listener that extends AbstractWindowListener,
+// with z and vwap read from the indicators
 var signal = createInfoSignal();  // listener knows its instrument
 signal.set("interval", "1m");
 signal.set("zscore", z);
@@ -881,8 +902,9 @@ share of what is still open, so two sells of 50 close a half and then a half of 
 the default long execution a sell closes the position whatever size it carries.
 
 Where it is given depends on the run: `baseConfig` for a backtest or a sweep, the `paper` block for a paper live
-run. Left out, a backtest puts the whole free balance into each entry (all-in) and a live run's paper account locks
-10%. To see how a strategy behaves at another size, run it again with another `percentAmountToLock`; the class does
+run. Left out, a backtest puts the whole free balance into each entry (all-in), and a live run's paper account locks
+10% when its pairs share one account (`accounts: currency`) and the whole free balance with an account per instrument
+(`accounts: instrument`), as a backtest does. To see how a strategy behaves at another size, run it again with another `percentAmountToLock`; the class does
 not change.
 
 ## Crossover detection helper
@@ -949,9 +971,18 @@ cannot be backtested the way it runs live. A live run takes several instruments.
 Three accessors are available with no import, both on the strategy and inside a window listener:
 
 ```java
+private boolean versionRecorded;
+
 @Override
 public void update(Ticker ticker) {
-    log.info("running on engine {}", getEngineVersion());  // e.g. "1.0.81"
+    super.update(ticker);
+
+    if (!versionRecorded) {                                // once, on the first tick
+        versionRecorded = true;
+        var signal = createInfoStrategySignal(ticker.instrument());
+        signal.set("engineVersion", getEngineVersion());   // the version, as text
+        emitSignal(signal);
+    }
 
     if (getEngineVersionMajor() >= 1) { /* ... */ }        // also getEngineVersionMinor()
 }
@@ -972,7 +1003,7 @@ import com.wualabs.qtsurfer.engine.EngineVersion;
 int patch = EngineVersion.getPatch();  // 81
 ```
 
-Worth emitting (in an `InfoStrategySignal`, or logged on first tick) for strategies that are stored
+Worth emitting (in an `InfoStrategySignal`, as above, on the first tick) for strategies that are stored
 and re-run later: engine APIs do change between versions, and a stored strategy that suddenly
 misbehaves is far easier to diagnose when the engine it ran on is recorded alongside the result.
 
