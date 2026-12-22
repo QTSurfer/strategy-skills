@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed 🐛
 
+- **`qtsurfer-java-strategy` 1.9.2 and `qtsurfer-qtscript-strategy` 1.9.2: a value of notice data may be a number or a boolean.**
+  The provider of a notice, or the `attachContext` of a backtest or a sweep, may send a text, a number or a boolean; the strategy always
+  reads text (`37` as `"37"`, `1.50` as `"1.5"`, `true` as `"true"`). The skills said that values were read as they were sent.
 - **`qtsurfer-java-strategy` 1.9.1 and `qtsurfer-qtscript-strategy` 1.9.1: the skills say what the published API guides say, and their examples compile.**
   Notice data and `attachContext` keys take letters of either case and keep it; `getData` and `hasData` find the exact key, two keys
   that differ only in case are a `400`, and `getDataKey` returns keys in ascending order of their characters (upper case first). A

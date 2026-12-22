@@ -3,7 +3,7 @@ name: qtsurfer-java-strategy
 description: Write, review, and debug QTSurfer Java trading strategies — classes extending a strategy base class (AbstractTickerStrategy, AbstractKlineStrategy, or AbstractFundingRateStrategy). Use when configuring indicators, window listeners, or per-instrument state, or submitting a strategy to backtest via the MCP server.
 license: Apache-2.0
 metadata:
-  version: 1.9.1
+  version: 1.9.2
 ---
 
 # QTSurfer Java Strategy
@@ -541,8 +541,9 @@ a detach, one of `REASON_OWNER`, `REASON_REFUSED`, `REASON_POOL_GONE`, `REASON_C
 `"OWNER"`, ...). A source dropped for lack of data, and a `dex` pool of a pair the run already reads, arrive as
 `REASON_REFUSED`.
 
-The `data` is what the provider of a signal channel put in the notice that attached the source: text values, as they
-were sent.
+The `data` is what the provider of a signal channel put in the notice that attached the source: values that are
+always read as text. The provider may send a text, a number or a boolean: `37` and `37.0` are read as `"37"`, `1.50` as `"1.5"`,
+`true` as `"true"`, and a text as it was sent. Parse a number defensively, since a provider may send any text under the key.
 
 A key is found by its exact text, case included: `hasData("delaySec")` does not find `delaysec`. The `data` of a notice takes
 keys in letters of either case and keeps each one as it was sent; two keys of one notice that differ only in case are refused
@@ -679,8 +680,9 @@ A QTScript strategy does the same with `onAttach { }` and `onDetach { }` — see
 
 ### Notice data in a backtest or a sweep
 
-A backtest has no notice, so the data comes from its request: `attachContext`, a map of text with the limits of a notice's
-`data` (up to 32 entries, keys such as `risk.score` or `delaySec`, values of 1 to 256 characters). The strategy reads it in `onAttach`
+A backtest has no notice, so the data comes from its request: `attachContext`, a map with the rules of a notice's
+`data` (up to 32 entries, keys such as `risk.score` or `delaySec`; each value a text, a number or a boolean, read as text of 1 to
+256 characters). The strategy reads it in `onAttach`
 through the same four methods as live, `getData`, `hasData`, `getDataCount` and `getDataKey`, and a sweep gives the same map
 to every run of its grid, at every offset and in every fold (the backtest guide, "Notice data in a backtest"; the sweep
 guide, "Notice data in a sweep"). Without `attachContext` they answer `""`, `false` and `0`. The other fields of the
@@ -777,7 +779,7 @@ public class RiskGate extends AbstractKlineStrategy {
 }
 ```
 
-Run it with `"attachContext": {"risk.score": "72"}` and it never enters; with `"risk.score": "40"`, or with no
+Run it with `"attachContext": {"risk.score": 72}` and it never enters; with `"risk.score": 40`, or with no
 `attachContext`, it trades. The same strategy in QTScript is under "Notice data in a backtest or a sweep" in the
 `qtsurfer-qtscript-strategy` skill.
 
