@@ -56,6 +56,6 @@ The Laboratory runs its own copy of the indicators, which still has the earlier 
 
 The Laboratory has no API in front of it: nothing is registered, validated or sized from the file. Where
 SKILL.md talks about submitting a strategy, `POST /strategy`, validating it, the plan and `402`,
-`percentAmountToLock`, or sending a command to a live run, that is the platform, not the Laboratory. The
+`entryPct`, or sending a command to a live run, that is the platform, not the Laboratory. The
 settings of a run are in the Laboratory, not in the file, and an error shows in the editor, on its line, as
 soon as the file compiles.

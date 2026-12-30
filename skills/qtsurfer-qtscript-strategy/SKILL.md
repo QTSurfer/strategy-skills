@@ -3,7 +3,7 @@ name: qtsurfer-qtscript-strategy
 description: Write, review, and debug QTSurfer strategies in QTScript (.qtscript) — a compact strategy language, currently in beta, whose braced bodies are plain Java. Use when writing a strategy as sections (strategy, param, init, instruments, uses, setup:, windows, onCommand) instead of a Java class, or when reading QTScript compile and run-time errors, on the platform or in the QTSurfer Laboratory, which runs QTScript in the browser. For the full Java strategy API — the indicator catalogue, listeners, state and signals used inside every body — see the qtsurfer-java-strategy skill.
 license: Apache-2.0
 metadata:
-  version: 1.9.2
+  version: 1.9.3
 ---
 
 # QTSurfer QTScript Strategy
@@ -951,13 +951,13 @@ empties it. A key holds one of four kinds of state; use one kind per key.
 
 A strategy says when and which way, and may say how much of the account an entry takes. `emitBuy(price)` and
 `emitSell(price)` carry a price and nothing else, and then the size of each entry is a setting of the run,
-`percentAmountToLock`: the share of the account's funds that an entry locks, in percent, above 0 and up to 100, and
-never more than the balance that is free. Entries opened on one account lock the same share each: with `10` on an
-account of 100, two open entries lock 10 each.
+`entryPct` (formerly `percentAmountToLock`, still accepted): the share of the account's funds that an entry locks, in
+percent, above 0 and up to 100, and never more than the balance that is free. Entries opened on one account lock the
+same share each: with `10` on an account of 100, two open entries lock 10 each.
 
 `emitBuy(price, sizePercent)` is the same call with a size of its own for that entry, in percent of the account's
 funds, above 0 and up to 100 (a value outside that range is an error in the strategy). It wins over
-`percentAmountToLock` for that entry, and it never locks more than the balance that is free:
+`entryPct` for that entry, and it never locks more than the balance that is free:
 
 ```qtscript
 emitBuy(price, 5);   // this entry takes 5% of the account's funds
@@ -972,7 +972,7 @@ Where it is given depends on the run: `baseConfig` for a backtest or a sweep, th
 live run. Left out, a backtest puts the whole free balance into each entry (all-in), and a live run's paper
 account locks 10% when its pairs share one account (`accounts: currency`) and the whole free balance with an account
 per instrument (`accounts: instrument`), as a backtest does. To see how a strategy behaves at another size, run it again with another
-`percentAmountToLock`; the file does not change.
+`entryPct`; the file does not change.
 
 ## What QTScript does not do
 
