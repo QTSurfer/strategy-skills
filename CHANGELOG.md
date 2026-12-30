@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed 🔄
+
+- **`qtsurfer-java-strategy` 1.9.3 and `qtsurfer-qtscript-strategy` 1.9.3: the size of each entry is `entryPct`.**
+  It is the setting that was `percentAmountToLock`, in `baseConfig` and in the `paper` block. The old name is still accepted
+  in a request; responses carry only the new one.
+
 ### Fixed 🐛
 
 - **`qtsurfer-java-strategy` 1.9.2 and `qtsurfer-qtscript-strategy` 1.9.2: a value of notice data may be a number or a boolean.**
